@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Табель">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#04140d" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>Табель рабочего времени</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, practical, one-thumb tool used twice a day.
+   IDEA: a punch time card from a factory clock, cut into blocks like a medicine box.
+   PICTURE: the big round punch button on an emerald block with the live clock.
+   COLOUR and TYPE: emerald #00a86b block, pale pink #ffd6e0 summary block, black ink; Schibsted Grotesk 800 + 400.
+   LAYOUT: one column, max 560px: clock block, today's card, totals, history list, edit sheet. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#04140d);--ink:light-dark(#111111,#eef5f0);--mut:light-dark(#5b615d,#9fb3a7);
+ --em:light-dark(#00a86b,#0b7d52);--emd:light-dark(#007a4d,#06573a);--pink:light-dark(#ffd6e0,#3a1f27);--pinkink:light-dark(#3b0d1a,#ffd6e0);
+ --out:light-dark(#e2364f,#ff6b81);--line:light-dark(#e6e8e6,#173226);--card:light-dark(#f5f7f5,#0a2017)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:560px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(48px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+h1{font-size:15px;font-weight:600;margin:0 0 12px;color:var(--mut)}
+h2{font-size:20px;font-weight:800;margin:28px 0 10px;line-height:1.1}
+.tnum{font-variant-numeric:tabular-nums;white-space:nowrap}
+.clock{background:var(--em);color:#fff;border-radius:22px;padding:22px 20px 26px;text-align:center;position:relative;overflow:hidden}
+.clock::after{content:"";position:absolute;inset:auto -30% -60% -30%;height:70%;background:radial-gradient(closest-side,rgba(255,255,255,.18),transparent);pointer-events:none}
+.date{font-size:17px;opacity:.92}.date::first-letter,.wd::first-letter{text-transform:uppercase}
+.time{font-size:clamp(44px,15vw,64px);font-weight:800;line-height:1.05;margin:4px 0 18px;letter-spacing:-.01em}
+.punch{position:relative;z-index:1;width:min(64vw,210px);aspect-ratio:1;border-radius:50%;border:0;cursor:pointer;
+ background:#fff;color:var(--emd);font-family:inherit;font-size:24px;font-weight:800;line-height:1.1;box-shadow:0 10px 0 var(--emd),0 18px 30px rgba(0,0,0,.25);transition:transform .08s,box-shadow .08s}
+.punch small{display:block;font-size:14px;font-weight:400;margin-top:6px;color:#4a5550}
+.punch.out{color:var(--out)}
+.punch:active{transform:translateY(8px);box-shadow:0 2px 0 var(--emd),0 6px 12px rgba(0,0,0,.25)}
+.punch:disabled{cursor:default;opacity:.85}.punch:disabled:active{transform:none;box-shadow:0 10px 0 var(--emd),0 18px 30px rgba(0,0,0,.25)}
+.status{margin-top:22px;font-size:16px;min-height:24px;position:relative;z-index:1}
+.today{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1px;background:var(--line);border-radius:16px;overflow:hidden;margin-top:12px}
+.today div{background:var(--card);padding:12px 10px;text-align:center}
+.today b{display:block;font-size:22px;font-weight:800}
+.lab{font-size:13px;color:var(--mut)}
+.sum{background:var(--pink);color:var(--pinkink);border-radius:16px;padding:16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.sum b{display:block;font-size:20px;font-weight:800}.sum span{font-size:13px;opacity:.8}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{min-height:44px;padding:10px 16px;border-radius:12px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);font-family:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.btn.main{background:var(--ink);color:var(--bg)}
+.btn.danger{border-color:var(--out);color:var(--out)}
+.btn:focus-visible,.punch:focus-visible,.day:focus-visible,input:focus-visible{outline:3px solid var(--out);outline-offset:2px}
+.month{font-size:14px;font-weight:600;color:var(--mut);margin:18px 0 6px;display:flex;justify-content:space-between}
+.day{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 4px;color:var(--ink);font:inherit;cursor:pointer;min-height:56px}
+.day .d{font-weight:600}.day .wd{font-size:13px;color:var(--mut);display:inline-block}
+.day .io{font-size:15px}.day .dur{font-weight:800;min-width:72px;text-align:right}
+.miss{color:var(--out)}
+.empty{color:var(--mut);padding:16px 0}
+.note{font-size:13px;color:var(--mut);margin-top:28px}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.sheet.on{display:flex}
+.panel{background:var(--bg);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom))}
+.panel h3{margin:0 0 14px;font-size:22px;font-weight:800}
+label{display:block;font-size:14px;color:var(--mut);margin-bottom:12px}
+input{display:block;width:100%;margin-top:4px;min-height:48px;font-family:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.clr{font-size:13px;background:none;border:0;color:var(--out);padding:4px 0;cursor:pointer;font-family:inherit}
+.warn{color:var(--out);font-size:14px;min-height:20px;margin:0 0 8px}
+.ask{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:15;padding:16px}
+.ask.on{display:flex}
+.askBox{background:var(--bg);border-radius:20px;padding:22px 18px 18px;width:100%;max-width:360px;text-align:center}
+.askBox h3{margin:0 0 8px;font-size:21px;font-weight:800;line-height:1.15}
+.askBox p{margin:0 0 4px;color:var(--mut)}
+.askBox .row{justify-content:center}.askBox .btn{flex:1 1 120px}
+.btn.danger.fill{background:var(--out);color:#fff}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 12px 10px 16px;border-radius:14px;display:none;gap:12px;align-items:center;z-index:20;max-width:calc(100% - 32px)}
+.toast.on{display:flex}.toast button{background:none;border:0;color:var(--em);font-family:inherit;font-size:16px;font-weight:800;cursor:pointer;min-height:36px}
+@media (prefers-reduced-motion:reduce){.punch{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <h1>Табель рабочего времени</h1>
+ <section class="clock">
+  <div class="date" id="date"></div>
+  <div class="time tnum" id="time">--:--</div>
+  <button class="punch" id="punch" type="button">Пришёл<small>отметить приход</small></button>
+  <div class="status" id="status"></div>
+ </section>
+ <div class="today">
+  <div><span class="lab">Приход</span><b class="tnum" id="tIn">—</b></div>
+  <div><span class="lab">Уход</span><b class="tnum" id="tOut">—</b></div>
+  <div><span class="lab">Отработано</span><b class="tnum" id="tDur">—</b></div>
+ </div>
+ <div class="row"><button class="btn" id="editToday" type="button">Изменить сегодня</button><button class="btn" id="addDay" type="button">Добавить день</button></div>
+ <div class="sum">
+  <div><span>Эта неделя</span><b class="tnum" id="sWeek">0 ч</b></div>
+  <div><span>Этот месяц</span><b class="tnum" id="sMonth">0 ч</b></div>
+  <div><span>Дней в месяце</span><b class="tnum" id="sDays">0</b></div>
+ </div>
+ <h2>История</h2>
+ <div id="list"><p class="empty">Загрузка…</p></div>
+ <div class="row"><button class="btn" id="copy" type="button">Скопировать таблицу</button><button class="btn danger" id="delAll" type="button">Удалить все записи</button></div>
+ <p class="note" id="note"></p>
+</div>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shT">
+ <form class="panel" id="form">
+  <h3 id="shT">День</h3>
+  <label>Дата<input type="date" id="fDate" required></label>
+  <div class="two">
+   <label>Приход<input type="time" id="fIn"><button type="button" class="clr" data-c="fIn">очистить</button></label>
+   <label>Уход<input type="time" id="fOut"><button type="button" class="clr" data-c="fOut">очистить</button></label>
+  </div>
+  <p class="warn" id="warn"></p>
+  <div class="row">
+   <button class="btn main" type="submit">Сохранить</button>
+   <button class="btn" type="button" id="cancel">Отмена</button>
+   <button class="btn danger" type="button" id="del">Удалить день</button>
+  </div>
+ </form>
+</div>
+<div class="ask" id="ask" role="alertdialog" aria-modal="true" aria-labelledby="askT" aria-describedby="askX">
+ <div class="askBox"><h3 id="askT"></h3><p id="askX"></p>
+  <div class="row"><button class="btn" type="button" id="askNo">Отмена</button><button class="btn danger fill" type="button" id="askOk">Удалить</button></div></div>
+</div>
+<div class="toast" id="toast"><span id="toastT"></span><button type="button" id="undo">Вернуть</button></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const LS='timecard.days.v1';
+const reD=/^\d{4}-\d{2}-\d{2}$/,reT=/^\d{2}:\d{2}$/;
+const pad=n=>String(n).padStart(2,'0');
+const key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+const parse=k=>{const[y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mins=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};
+const durOf=r=>{if(!r||!r.in||!r.out)return null;let x=mins(r.out)-mins(r.in);if(x<0)x+=1440;return x};
+const fmt=m=>m==null?'—':m>0&&m<60?m+' мин':Math.floor(m/60)+' ч'+(m%60?' '+pad(m%60)+' м':'');
+const clean=o=>{const r={in:'',out:''};if(o&&reT.test(o.in||''))r.in=o.in;if(o&&reT.test(o.out||''))r.out=o.out;return r};
+
+let days={};          // 'YYYY-MM-DD' -> {in,out}
+let db=null,col=null; // cloud store when available
+let writing=Promise.resolve();
+
+function loadLocal(){try{const o=JSON.parse(localStorage.getItem(LS)||'{}');for(const k in o)if(reD.test(k))days[k]=clean(o[k])}catch(e){}}
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(days))}catch(e){}}
+
+let unsub=null;
+const LOCAL_NOTE='Записи хранятся только на этом телефоне и никуда не отправляются. Не удаляйте приложение с экрана «Домой» и не очищайте данные Safari — записи пропадут. Для запасной копии пользуйтесь «Скопировать таблицу».';
+function goLocal(){if(unsub){try{unsub()}catch(e){}unsub=null}col=null;$('note').textContent=LOCAL_NOTE}
+function put(k,r){ // r null = delete
+ if(r&&!r.in&&!r.out)r=null;
+ if(r)days[k]=r;else delete days[k];
+ saveLocal();render();
+ if(col){const ref=col.doc(k),snapDays={...days};writing=writing.then(()=>r?ref.set({in:r.in,out:r.out}):ref.delete()).catch(e=>{
+  if(e&&(e.code==='invalid_argument'||e.code==='not_granted'||e.code==='revoked')){days=snapDays;goLocal();saveLocal();render()}
+  else $('note').textContent='Не удалось сохранить в облако: '+(e&&e.code||'ошибка')+'. Запись осталась на этом устройстве.'})}
+}
+
+/* ---- clock & punch ---- */
+const openYesterday=()=>{const y=new Date();y.setDate(y.getDate()-1);const k=key(y),r=days[k];return r&&r.in&&!r.out?k:null};
+function punch(){
+ const now=new Date(),k=key(now),r=days[k]?{...days[k]}:{in:'',out:''};
+ const yk=openYesterday();
+ if(!r.in&&yk){put(yk,{...days[yk],out:hm(now)});return}
+ if(!r.in){r.in=hm(now);put(k,r)}
+ else if(!r.out){r.out=hm(now);put(k,r)}
+}
+function tick(){
+ const now=new Date();
+ $('time').textContent=hm(now);
+ $('date').textContent=now.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
+ const k=key(now),r=days[k]||{in:'',out:''},yk=!r.in&&openYesterday();
+ const p=$('punch');let st='';
+ if(yk){p.innerHTML='Ушёл<small>смена со вчера</small>';p.className='punch out';p.disabled=false;st='Вчера пришёл в '+days[yk].in}
+ else if(!r.in){p.innerHTML='Пришёл<small>отметить приход</small>';p.className='punch';p.disabled=false;st='Нажмите, когда пришли на работу'}
+ else if(!r.out){p.innerHTML='Ушёл<small>отметить уход</small>';p.className='punch out';p.disabled=false;
+  let x=mins(hm(now))-mins(r.in);if(x<0)x+=1440;st='На работе уже '+fmt(x)}
+ else{p.innerHTML='Готово<small>день закрыт</small>';p.className='punch';p.disabled=true;st='Рабочий день: '+fmt(durOf(r))}
+ $('status').textContent=st;
+}
+
+/* ---- render ---- */
+function render(){
+ const now=new Date(),tk=key(now),t=days[tk];
+ $('tIn').textContent=t&&t.in||'—';$('tOut').textContent=t&&t.out||'—';$('tDur').textContent=fmt(durOf(t));
+ const ws=new Date(now);ws.setDate(now.getDate()-((now.getDay()+6)%7));const wk=key(ws),mk=tk.slice(0,7);
+ let w=0,m=0,n=0;
+ for(const k in days){const d=durOf(days[k])||0;if(k>=wk&&k<=tk)w+=d;if(k.startsWith(mk)){m+=d;if(days[k].in)n++}}
+ $('sWeek').textContent=fmt(w);$('sMonth').textContent=fmt(m);$('sDays').textContent=n;
+ const ks=Object.keys(days).sort().reverse();
+ if(!ks.length){$('list').innerHTML='<p class="empty">Пока нет записей. Нажмите «Пришёл», когда начнёте рабочий день, или добавьте прошлый день вручную.</p>';tick();return}
+ let html='',cur='';
+ const monthTot={};for(const k of ks){const mm=k.slice(0,7);monthTot[mm]=(monthTot[mm]||0)+(durOf(days[k])||0)}
+ for(const k of ks){
+  const mm=k.slice(0,7),d=parse(k),r=days[k];
+  if(mm!==cur){cur=mm;html+='<div class="month"><span>'+esc(d.toLocaleDateString('ru-RU',{month:'long',year:'numeric'}))+'</span><span class="tnum">'+esc(fmt(monthTot[mm]))+'</span></div>'}
+  const open=k===tk&&r.in&&!r.out;
+  html+='<button class="day" type="button" data-k="'+esc(k)+'"><span><span class="d">'+esc(d.toLocaleDateString('ru-RU',{day:'numeric',month:'short'}))+'</span> <span class="wd">'+esc(d.toLocaleDateString('ru-RU',{weekday:'short'}))+'</span></span>'
+   +'<span class="io tnum">'+(r.in?esc(r.in):'<span class="miss">??:??</span>')+' – '+(r.out?esc(r.out):(open?'…':'<span class="miss">??:??</span>'))+'</span>'
+   +'<span class="dur tnum">'+esc(open?'идёт':fmt(durOf(r)))+'</span></button>';
+ }
+ $('list').innerHTML=html;tick();
+}
+
+/* ---- edit sheet ---- */
+let editing=null;
+function openSheet(k){
+ editing=k;const r=k&&days[k]||{in:'',out:''};
+ $('shT').textContent=k?'Изменить день':'Добавить день';
+ $('fDate').value=k||key(new Date());$('fIn').value=r.in;$('fOut').value=r.out;
+ $('del').style.display=k?'':'none';checkDate();
+ $('sheet').classList.add('on');setTimeout(()=>(k?$('fIn'):$('fDate')).focus(),50);
+}
+function closeSheet(){$('sheet').classList.remove('on');editing=null}
+function checkDate(){const v=$('fDate').value;$('warn').textContent=v&&v!==editing&&days[v]?'За эту дату уже есть запись — она будет заменена.':''}
+$('fDate').addEventListener('input',checkDate);
+document.querySelectorAll('.clr').forEach(b=>b.addEventListener('click',()=>{$(b.dataset.c).value=''}));
+$('form').addEventListener('submit',e=>{
+ e.preventDefault();const k=$('fDate').value;
+ if(!reD.test(k)){$('warn').textContent='Укажите дату.';return}
+ const r={in:$('fIn').value.slice(0,5),out:$('fOut').value.slice(0,5)};
+ if(!r.in&&!r.out){$('warn').textContent='Укажите время прихода или ухода.';return}
+ if(editing&&editing!==k)put(editing,null);
+ put(k,r);closeSheet();
+});
+$('cancel').addEventListener('click',closeSheet);
+$('sheet').addEventListener('click',e=>{if(e.target===$('sheet'))closeSheet()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!askDone)closeSheet()});
+let undoData=null,toastT=0;
+function toast(msg,undo){$('toastT').textContent=msg;$('undo').style.display=undo?'':'none';$('toast').classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('on'),5000)}
+/* ---- confirmation dialog (native confirm() is blocked) ---- */
+let askDone=null;
+function ask(title,text,ok){
+ $('askT').textContent=title;$('askX').textContent=text;$('askOk').textContent=ok;
+ $('ask').classList.add('on');setTimeout(()=>$('askNo').focus(),50);
+ return new Promise(res=>{askDone=v=>{$('ask').classList.remove('on');askDone=null;res(v)}});
+}
+$('askOk').addEventListener('click',()=>askDone&&askDone(true));
+$('askNo').addEventListener('click',()=>askDone&&askDone(false));
+$('ask').addEventListener('click',e=>{if(e.target===$('ask')&&askDone)askDone(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&askDone)askDone(false)},true);
+$('del').addEventListener('click',async()=>{
+ const k=editing,label=parse(k).toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
+ if(!await ask('Удалить день?','Вы уверены, что хотите удалить запись за '+label+'?','Да, удалить'))return;
+ undoData={k,r:days[k]};put(k,null);closeSheet();toast('День '+label+' удалён',true)});
+$('delAll').addEventListener('click',async()=>{
+ const ks=Object.keys(days);
+ if(!ks.length){toast('Записей нет — удалять нечего');return}
+ if(!await ask('Удалить все записи?','Вы уверены? Будут удалены записи за '+ks.length+' '+(n=>{const a=n%10,b=n%100;return a===1&&b!==11?'день':a>=2&&a<=4&&(b<12||b>14)?'дня':'дней'})(ks.length)+' с этого телефона. Это действие нельзя отменить.','Да, удалить всё'))return;
+ days={};saveLocal();render();
+ if(col)for(const k of ks){const ref=col.doc(k);writing=writing.then(()=>ref.delete()).catch(()=>{})}
+ toast('Все записи удалены');
+});
+$('undo').addEventListener('click',()=>{if(undoData){put(undoData.k,undoData.r);undoData=null}$('toast').classList.remove('on')});
+$('list').addEventListener('click',e=>{const b=e.target.closest('.day');if(b)openSheet(b.dataset.k)});
+$('editToday').addEventListener('click',()=>openSheet(days[key(new Date())]?key(new Date()):null));
+$('addDay').addEventListener('click',()=>openSheet(null));
+$('punch').addEventListener('click',punch);
+$('copy').addEventListener('click',async()=>{
+ const rows=['Дата;Приход;Уход;Часы'].concat(Object.keys(days).sort().map(k=>{const d=durOf(days[k]);return k+';'+days[k].in+';'+days[k].out+';'+(d==null?'':(d/60).toFixed(2).replace('.',','))}));
+ try{await navigator.clipboard.writeText(rows.join('\n'));toast('Таблица скопирована — вставьте в Excel или Заметки')}catch(e){toast('Не удалось скопировать')}
+});
+
+/* ---- start ---- */
+loadLocal();render();setInterval(tick,1000*15);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+$('note').textContent=LOCAL_NOTE;
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
